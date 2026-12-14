@@ -3,14 +3,12 @@
 This extension sets dark mode to off per site in Vivaldi and other Chromium browsers.
 This extension does not make pages dark.
 
-Two sources make pages dark in Vivaldi:
+When Vivaldi uses dark mode, it sends `prefers-color-scheme: dark` to all sites.
+Sites that have a dark theme then show that dark theme.
+Click the toolbar icon to set dark mode to off for the active site.
+Click the toolbar icon again to set dark mode to on.
 
-1. **Vivaldi color-scheme setting:** When Vivaldi uses dark mode, it sends `prefers-color-scheme: dark` to all sites.
-   Sites that have a dark theme then show that dark theme.
-2. **Dark Reader:** The Dark Reader extension makes all other sites dark.
-
-Click the toolbar icon to set both sources to off for the active site.
-Click the toolbar icon again to set both sources to on.
+![Per-Site Dark Mode Switch example](Screencast_20261214_184719.webp)
 
 ## Toolbar Icon and Shortcut
 
@@ -19,27 +17,10 @@ The toolbar icon shows the dark-mode status of the active site:
 - **Moon icon (`🌙`):** Dark mode is on for this site. This is the default status.
 - **Sun icon (`☀️`):** Dark mode is off for this site. The site shows its light theme.
 - **`!` badge:** An error occurred. Put the pointer on the icon to read the error message.
-  For example, Vivaldi disconnects the debugger if you click **Cancel** on the debugger message bar.
   Load the page again to try again.
 
 Press `Alt+Shift+D` to change dark mode for the active site.
 To change this keyboard shortcut, open `vivaldi://extensions/shortcuts`.
-
-## Operation
-
-- **Vivaldi color-scheme setting:** On a site where dark mode is off, the extension connects to the tab through `chrome.debugger`.
-  It sends `Emulation.setEmulatedMedia` so that the tab uses `prefers-color-scheme: light`.
-  The site then shows its light theme.
-  When the tab opens a different site, the extension disconnects the debugger from the tab.
-- **Dark Reader:** The extension adds a content script (`lock.js`) for sites where dark mode is off.
-  This script puts `<meta name="darkreader-lock">` in the `<head>` element of the page when a page starts to load.
-  The script also puts this tag in all iframes on the page.
-  `<meta name="darkreader-lock">` is the official opt-out tag for Dark Reader.
-  When Dark Reader finds this tag, it removes its dynamic theme and stays off on that page.
-- **Tab reload:** When you click the toolbar icon, the extension loads the active tab again.
-  This step is necessary because some sites read `prefers-color-scheme` only one time during page load.
-  Other open tabs of the same site change immediately.
-  But when you set dark mode to on again, Dark Reader starts in those tabs only on the next load.
 
 ## Installation
 
@@ -47,30 +28,18 @@ To change this keyboard shortcut, open `vivaldi://extensions/shortcuts`.
 2. Set **Developer mode** (top right) to on.
 3. Click **Load unpacked** and select this extension folder.
 
-## How to Prevent the Debugger Message Bar
+To make the PNG icon files in `icons/` again, run `python3 tools/make_icons.py`.
 
-When a tab opens a site where dark mode is off, Vivaldi shows a `"started debugging this browser"` bar.
-If you click **Cancel** on this bar, Vivaldi stops the `prefers-color-scheme: light` setting for that tab until the next navigation.
+## Operation
 
-To prevent this bar, start Vivaldi with the `--silent-debugger-extension-api` flag.
+On a site where dark mode is off, the extension connects to the tab through `chrome.debugger`.
+It sends `Emulation.setEmulatedMedia` so that the tab uses `prefers-color-scheme: light`.
+The site then shows its light theme.
+When the tab opens a different site, the extension disconnects the debugger from the tab.
 
-> **CAUTION:** The `--silent-debugger-extension-api` flag prevents the debugger message bar for **all** extensions that use `chrome.debugger`.
-> Use this flag only if all extensions in Vivaldi are safe.
-
-On Linux, do these steps:
-
-1. Copy the Vivaldi desktop file to your local applications folder:
-   ```sh
-   mkdir -p ~/.local/share/applications
-   cp /usr/share/applications/vivaldi-stable.desktop ~/.local/share/applications/
-   ```
-2. Add `--silent-debugger-extension-api` to each `Exec=` line in that file:
-   ```sh
-   sed -i 's|^Exec=/usr/bin/vivaldi-stable|Exec=/usr/bin/vivaldi-stable --silent-debugger-extension-api|' \
-     ~/.local/share/applications/vivaldi-stable.desktop
-   ```
-3. Close all Vivaldi windows.
-4. Start Vivaldi again.
+When you click the toolbar icon, the extension loads the active tab again.
+This step is necessary because some sites read `prefers-color-scheme` only one time during page load.
+Other open tabs of the same site change immediately.
 
 ## Synchronization
 
@@ -85,8 +54,6 @@ If the extension cannot store a change, the toolbar icon shows the `!` badge.
 
 ## Limitations
 
-- The `<meta name="darkreader-lock">` tag stops Dark Reader only in **Dynamic** mode (its default mode).
-  It does not stop Dark Reader in **Filter** modes.
 - When a tab first opens a site where dark mode is off, Chromium sets `prefers-color-scheme: light` only when the navigation commits.
   CSS rules and later scripts read `light`.
   But an inline script at the top of the page can read `dark` if it reads the color scheme one time.
@@ -94,5 +61,21 @@ If the extension cannot store a change, the toolbar icon shows the `!` badge.
   Later page loads in that tab show the light theme immediately.
 - For local `file://` pages, open the extension details in `vivaldi://extensions` and set **Allow access to file URLs** to on.
 - The extension does not change sites that select a theme without `prefers-color-scheme` (for example, sites with a separate dark-mode setting).
+- Vivaldi does not show a debugger message bar.
+  Google Chrome shows a `"started debugging this browser"` bar on sites where dark mode is off.
+  If you click **Cancel** on that bar, Chrome stops the light-theme setting for that tab until the next navigation.
+  **CAUTION:** The `--silent-debugger-extension-api` flag prevents this bar for all extensions in Chrome.
+  Use this flag only if all extensions in Chrome are safe.
+  To prevent the bar, start Chrome with `--silent-debugger-extension-api`.
 
-Use `python3 tools/make_icons.py` to make the PNG icon files in `icons/`.
+## Dark Reader
+
+If you also use the Dark Reader extension, this extension sets Dark Reader to off on the same sites.
+The extension adds a content script (`lock.js`) for sites where dark mode is off.
+This script puts `<meta name="darkreader-lock">` in the `<head>` element of the page and its iframes when a page starts to load.
+`<meta name="darkreader-lock">` is the official opt-out tag for Dark Reader.
+When Dark Reader finds this tag, it removes its dynamic theme and stays off on that page.
+
+The `<meta name="darkreader-lock">` tag stops Dark Reader only in **Dynamic** mode (its default mode).
+It does not stop Dark Reader in **Filter** modes.
+When you set dark mode to on again, Dark Reader starts in other open tabs of that site only on their next load.
