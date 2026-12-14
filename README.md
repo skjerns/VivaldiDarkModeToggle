@@ -4,9 +4,9 @@ This extension sets dark mode to off per site in Vivaldi and other Chromium brow
 This extension does not make pages dark.
 
 When Vivaldi uses dark mode, it sends `prefers-color-scheme: dark` to all sites.
-Sites that have a dark theme then show that dark theme.
-Click the toolbar icon to set dark mode to off for the active site.
-Click the toolbar icon again to set dark mode to on.
+You can also set **Force a dark theme on all websites** (or `#enable-force-dark`) to on in Vivaldi.
+Click the toolbar icon to set both settings to off for the active site.
+Click the toolbar icon again to set them to on.
 
 ![Per-Site Dark Mode Switch example](Screencast_20261214_184719.webp)
 
@@ -34,6 +34,7 @@ To make the PNG icon files in `icons/` again, run `python3 tools/make_icons.py`.
 
 On a site where dark mode is off, the extension connects to the tab through `chrome.debugger`.
 It sends `Emulation.setEmulatedMedia` so that the tab uses `prefers-color-scheme: light`.
+It also sends `Emulation.setAutoDarkModeOverride` (`enabled: false`) to set Force Dark Mode to off for that tab.
 The site then shows its light theme.
 When the tab opens a different site, the extension disconnects the debugger from the tab.
 
@@ -54,11 +55,12 @@ If the extension cannot store a change, the toolbar icon shows the `!` badge.
 
 ## Limitations
 
-- When a tab first opens a site where dark mode is off, Chromium sets `prefers-color-scheme: light` only when the navigation commits.
+- When a tab first opens a site where dark mode is off, Chromium sets the light-mode overrides only when the navigation commits.
   CSS rules and later scripts read `light`.
   But an inline script at the top of the page can read `dark` if it reads the color scheme one time.
   Load the page again to show the light theme.
   Later page loads in that tab show the light theme immediately.
+- Cross-origin iframes operate in a separate browser process, so they keep the global dark-mode setting of the browser.
 - For local `file://` pages, open the extension details in `vivaldi://extensions` and set **Allow access to file URLs** to on.
 - The extension does not change sites that select a theme without `prefers-color-scheme` (for example, sites with a separate dark-mode setting).
 - Vivaldi does not show a debugger message bar.

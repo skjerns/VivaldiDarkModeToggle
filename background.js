@@ -2,10 +2,12 @@
 //
 // This extension never darkens anything itself. Dark mode comes from:
 //   1. Vivaldi telling sites "prefers-color-scheme: dark" (sites with a native dark theme)
-//   2. Dark Reader (all other sites)
-// For a site switched off here, it turns off both:
+//   2. Browser Force Dark Mode ("Force a dark theme on all websites" / #enable-force-dark)
+//   3. Dark Reader
+// For a site switched off here, it turns off all three:
 //   1. via chrome.debugger: Emulation.setEmulatedMedia prefers-color-scheme=light
-//   2. via <meta name="darkreader-lock"> (lock.js), Dark Reader's official opt-out
+//   2. via chrome.debugger: Emulation.setAutoDarkModeOverride enabled=false
+//   3. via <meta name="darkreader-lock"> (lock.js), Dark Reader's official opt-out
 //
 // Stored in chrome.storage.sync (synced by Vivaldi Sync): "light:<hostname>": true
 
@@ -91,7 +93,7 @@ async function injectLock(tabId, frameIds) {
   } catch {} // page not scriptable or tab gone
 }
 
-// ---- Vivaldi's dark preference: per-tab prefers-color-scheme override via the debugger
+// ---- Browser dark mode: per-tab prefers-color-scheme and Force Dark overrides via the debugger
 
 async function setLight(tabId) {
   try {
@@ -101,14 +103,20 @@ async function setLight(tabId) {
     // attached"; other extensions or DevTools don't block attaching.
     if (!/already attached/i.test(e.message)) throw e;
   }
-  await chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", LIGHT_MEDIA);
+  await Promise.all([
+    chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", LIGHT_MEDIA),
+    chrome.debugger.sendCommand({ tabId }, "Emulation.setAutoDarkModeOverride", { enabled: false }),
+  ]);
 }
 
 async function clearLight(tabId) {
-  // Detaching resets the emulation; clearing first is cheap insurance.
-  // Both calls fail harmlessly when we are not attached.
+  // Detaching resets the overrides; clearing first is cheap insurance.
+  // All calls fail harmlessly when we are not attached.
   try {
-    await chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", { features: [] });
+    await Promise.allSettled([
+      chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", { features: [] }),
+      chrome.debugger.sendCommand({ tabId }, "Emulation.setAutoDarkModeOverride", {}),
+    ]);
   } catch {}
   try {
     await chrome.debugger.detach({ tabId });
