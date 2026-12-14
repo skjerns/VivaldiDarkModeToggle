@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Per-Site Dark Mode Switch",
+  "version": "2.0.0",
+  "description": "Turns dark mode off per site: shows the site's light theme and pauses Dark Reader there. Doesn't darken pages itself.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "debugger",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Dark mode: on (click to turn off for this site)",
+    "default_icon": {
+      "16": "icons/moon-16.png",
+      "32": "icons/moon-32.png",
+      "48": "icons/moon-48.png",
+      "128": "icons/moon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/moon-16.png",
+    "32": "icons/moon-32.png",
+    "48": "icons/moon-48.png",
+    "128": "icons/moon-128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Toggle dark mode for the current site"
+    }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtVPuROubYpDincBEInFI8oJR00wLT09T4k2Ck5Z3disNlmkMy/eN8YZywsWHZnG6Rs3SOJtTwIq+Oan7sjVxd+IqB2b8ufCAShFHK+03wGIQxc1q+v2PHtMUBa7ohANVSguERO95eJ8NMlvOWl8zZNKOQUo1PFsoc91s5WZqmTUvSvZ1deEvl7yi5l6gPISw+NyZwoEmIa1WeWli5dJjxEhgmj7qfsRdrMtAc+JwatkGq+1dV8gUfYd3fBwxnYSV/s32r10O2wGX5hfljZ1EcfyLqHJqSzX11IirN9s7NDMZzXLEChquN5+DOC+cZx7zZPxXNXfJnFkJiMjoXTNv7wIDAQAB"
+}
