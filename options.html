@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Per-Site Dark Mode Switch</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1><img src="icons/moon-32.png" alt="" width="24" height="24"> Per-Site Dark Mode Switch</h1>
+
+    <section>
+      <h2>Default for sites that are not in a list</h2>
+      <label class="choice">
+        <input type="radio" name="default" value="dark">
+        <span>
+          <strong>🌙 Dark</strong>
+          Vivaldi and Dark Reader make sites dark. Use the toolbar icon to show a site light.
+        </span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="default" value="light">
+        <span>
+          <strong>☀️ Light</strong>
+          The extension shows all sites light. Use the toolbar icon to let a site be dark.
+        </span>
+      </label>
+      <p class="note">
+        Open tabs change immediately. Dark Reader starts again in a tab only when the tab loads again.
+        <button type="button" id="reload">Reload open tabs</button>
+      </p>
+    </section>
+
+    <section>
+      <h2 id="active-title"></h2>
+      <form id="add">
+        <input id="add-site" type="text" placeholder="example.com or https://example.com/page"
+               autocomplete="off" spellcheck="false" aria-label="Site to add">
+        <button type="submit">Add</button>
+      </form>
+      <p id="add-error" class="error" hidden></p>
+      <ul id="active-list" class="sites"></ul>
+      <p id="active-empty" class="empty" hidden>No sites yet.</p>
+    </section>
+
+    <details>
+      <summary id="inactive-title"></summary>
+      <p class="note">This list is kept for the other default. It has no effect now.</p>
+      <ul id="inactive-list" class="sites"></ul>
+      <p id="inactive-empty" class="empty" hidden>No sites.</p>
+    </details>
+
+    <p id="usage" class="note"></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

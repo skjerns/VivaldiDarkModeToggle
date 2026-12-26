@@ -1,0 +1,64 @@
+:root {
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #d2d2d7;
+  --panel: #f5f5f7;
+  --accent: #3b6fd8;
+  --error: #c0392b;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: var(--fg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e8e8ed;
+    --muted: #98989d;
+    --line: #3a3a3c;
+    --panel: #232325;
+    --accent: #7aa2f7;
+    --error: #ff6b5b;
+  }
+}
+
+body { margin: 0; }
+main { max-width: 600px; margin: 0 auto; padding: 32px 20px 48px; }
+
+h1 { display: flex; align-items: center; gap: 10px; font-size: 1.4rem; margin: 0 0 24px; }
+h2 { font-size: 1rem; margin: 0 0 12px; }
+section, details { margin-bottom: 28px; }
+
+.choice {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 14px; margin-bottom: 8px;
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.choice:has(input:checked) { border-color: var(--accent); background: var(--panel); }
+.choice input { margin-top: 4px; accent-color: var(--accent); }
+.choice strong { display: block; }
+
+.note { color: var(--muted); font-size: 0.9rem; }
+.note button { margin-left: 6px; }
+.empty { color: var(--muted); font-style: italic; }
+.error { color: var(--error); font-size: 0.9rem; margin: 6px 0 0; }
+
+form { display: flex; gap: 8px; }
+input[type="text"] {
+  flex: 1; font: inherit; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit;
+}
+
+button {
+  font: inherit; padding: 5px 12px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit;
+}
+button:hover { border-color: var(--accent); }
+
+.sites { list-style: none; padding: 0; margin: 12px 0 0; }
+.sites li {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 4px; border-bottom: 1px solid var(--line);
+  font-family: ui-monospace, monospace; font-size: 0.9rem;
+}
+.sites li button { font-family: system-ui, sans-serif; font-size: 0.85rem; padding: 2px 10px; }
+
+summary { cursor: pointer; font-weight: 600; }

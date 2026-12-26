@@ -4,14 +4,18 @@
 //   1. Vivaldi telling sites "prefers-color-scheme: dark" (sites with a native dark theme)
 //   2. Browser Force Dark Mode ("Force a dark theme on all websites" / #enable-force-dark)
 //   3. Dark Reader
-// For a site switched off here, it turns off all three:
+// For a site shown light, it turns off all three:
 //   1. via chrome.debugger: Emulation.setEmulatedMedia prefers-color-scheme=light
 //   2. via chrome.debugger: Emulation.setAutoDarkModeOverride enabled=false
 //   3. via <meta name="darkreader-lock"> (lock.js), Dark Reader's official opt-out
 //
-// Stored in chrome.storage.sync (synced by Vivaldi Sync): "light:<hostname>": true
+// Stored in chrome.storage.sync (synced by Vivaldi Sync):
+//   "default": "dark" | "light"   what unlisted sites get (missing = "dark")
+//   "light:<hostname>": true      shown light although the default is dark
+//   "dark:<hostname>": true       shown dark although the default is light
+// Both lists are kept when the default changes; only the one for the current
+// default is in effect.
 
-const PREFIX = "light:";
 const LOCK_ID = "dmt-lock";
 const PROTOCOL = "1.3";
 const LIGHT_MEDIA = { features: [{ name: "prefers-color-scheme", value: "light" }] };
@@ -40,40 +44,62 @@ function matchPattern(site) {
   }
 }
 
-async function isLight(site) {
-  if (!site) return false;
-  const k = PREFIX + site;
-  return (await chrome.storage.sync.get(k))[k] === true;
+// ---- Settings, cached until storage changes
+
+const isSettingKey = (k) => k === "default" || k.startsWith("light:") || k.startsWith("dark:");
+
+let settingsPromise = null;
+function getSettings() {
+  settingsPromise ??= chrome.storage.sync.get(null).then((all) => {
+    const list = (prefix) =>
+      new Set(
+        Object.keys(all)
+          .filter((k) => k.startsWith(prefix) && all[k] === true)
+          .map((k) => k.slice(prefix.length)),
+      );
+    return {
+      defaultLight: all.default === "light",
+      light: list("light:"), // exceptions while the default is dark
+      dark: list("dark:"), // exceptions while the default is light
+    };
+  });
+  return settingsPromise;
 }
 
-async function lightSites() {
-  const all = await chrome.storage.sync.get(null);
-  return new Set(
-    Object.keys(all)
-      .filter((k) => k.startsWith(PREFIX) && all[k] === true)
-      .map((k) => k.slice(PREFIX.length)),
-  );
+function lightIn(settings, site) {
+  if (!site) return false;
+  return settings.defaultLight ? !settings.dark.has(site) : settings.light.has(site);
+}
+
+async function isLight(site) {
+  return lightIn(await getSettings(), site);
 }
 
 // A prerendered page fires navigation events for a tab without being shown in it.
 const isPrerender = (d) => d.documentLifecycle === "prerender";
 
-// ---- Dark Reader lock: registered for switched-off sites so it runs at document_start
+// ---- Dark Reader lock: registered for light sites so it runs at document_start
 
 let lockQueue = Promise.resolve();
 function syncLockScript() {
   lockQueue = lockQueue
     .then(async () => {
-      const matches = [...(await lightSites())].map(matchPattern).filter(Boolean);
+      const s = await getSettings();
+      const patterns = (sites) => [...sites].map(matchPattern).filter(Boolean);
+      // Default dark: only the light list. Default light: everything but the dark list.
+      const scope = s.defaultLight
+        ? { matches: ["<all_urls>"], excludeMatches: patterns(s.dark) }
+        : { matches: patterns(s.light) };
       const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [LOCK_ID] });
-      if (!matches.length) {
+      if (!scope.matches.length) {
         if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [LOCK_ID] });
         return;
       }
       const script = {
         id: LOCK_ID,
         js: ["lock.js"],
-        matches,
+        excludeMatches: [],
+        ...scope,
         runAt: "document_start",
         allFrames: true, // Dark Reader runs in all frames too
         matchOriginAsFallback: true, // about:blank / srcdoc frames of these sites
@@ -112,12 +138,10 @@ async function setLight(tabId) {
 async function clearLight(tabId) {
   // Detaching resets the overrides; clearing first is cheap insurance.
   // All calls fail harmlessly when we are not attached.
-  try {
-    await Promise.allSettled([
-      chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", { features: [] }),
-      chrome.debugger.sendCommand({ tabId }, "Emulation.setAutoDarkModeOverride", {}),
-    ]);
-  } catch {}
+  await Promise.allSettled([
+    chrome.debugger.sendCommand({ tabId }, "Emulation.setEmulatedMedia", { features: [] }),
+    chrome.debugger.sendCommand({ tabId }, "Emulation.setAutoDarkModeOverride", {}),
+  ]);
   try {
     await chrome.debugger.detach({ tabId });
   } catch {}
@@ -131,22 +155,22 @@ const tabSite = new Map(); // tabId -> site the tab was last applied for
 // setOnly: used when a navigation starts. Only switch light on early; switching
 // off waits for the commit, so a download or cancelled navigation can't break
 // the page that stays open.
-function applyTab(tabId, url, { setOnly = false, light } = {}) {
+function applyTab(tabId, url, { setOnly = false } = {}) {
   if (tabId == null || tabId < 0) return Promise.resolve();
   const run = async () => {
     const site = siteOf(url || "");
-    const isLightSite = light ?? (await isLight(site));
-    if (setOnly && !isLightSite) return;
+    const light = await isLight(site);
+    if (setOnly && !light) return;
     if (!setOnly) tabSite.set(tabId, site);
     let error = null;
     try {
-      if (isLightSite) await setLight(tabId);
+      if (light) await setLight(tabId);
       else await clearLight(tabId);
     } catch (e) {
       error = e.message;
       console.warn("Dark Mode Switch: debugger failed for tab", tabId, e.message);
     }
-    await updateIcon(tabId, site, isLightSite, error);
+    await updateIcon(tabId, site, light, error);
   };
   const next = (tabQueues.get(tabId) || Promise.resolve()).then(run, run);
   tabQueues.set(tabId, next);
@@ -163,23 +187,19 @@ async function updateIcon(tabId, site, light, error = null) {
       await chrome.action.disable(tabId);
       return;
     }
+    const isDefault = light === (await getSettings()).defaultLight;
     await chrome.action.enable(tabId);
     await chrome.action.setBadgeText({ tabId, text: error ? "!" : "" });
     await chrome.action.setIcon({ tabId, path: icons(light ? "sun" : "moon") });
     let title = light
-      ? `Dark mode: off for ${site} (click to turn back on)`
-      : `Dark mode: on for ${site} (click to turn off)`;
+      ? `Dark mode: off for ${site}${isDefault ? " (default)" : ""} (click to turn on)`
+      : `Dark mode: on for ${site}${isDefault ? " (default)" : ""} (click to turn off)`;
     if (error) title += `\nCould not switch the page's colour scheme: ${error}. Reload to retry.`;
     await chrome.action.setTitle({ tabId, title });
   } catch {} // tab closed
 }
 
-async function tabsOfSites(sites) {
-  const tabs = await chrome.tabs.query({});
-  return tabs.filter((t) => sites.has(siteOf(t.url || "")));
-}
-
-// ---- Toggle
+// ---- Toggle: records the site as an exception to the default, or removes it
 
 let clickQueue = Promise.resolve();
 chrome.action.onClicked.addListener((tab) => {
@@ -190,9 +210,11 @@ async function toggle(tab) {
   const url = tab.url || tab.pendingUrl || "";
   const site = siteOf(url);
   if (!site) return;
-  const k = PREFIX + site;
+  const s = await getSettings();
+  const k = (s.defaultLight ? "dark:" : "light:") + site;
+  const listed = (s.defaultLight ? s.dark : s.light).has(site);
   try {
-    if (await isLight(site)) await chrome.storage.sync.remove(k);
+    if (listed) await chrome.storage.sync.remove(k);
     else await chrome.storage.sync.set({ [k]: true });
   } catch (e) {
     // storage.sync limits: 512 entries, 120 writes per minute.
@@ -205,27 +227,23 @@ async function toggle(tab) {
   // page starts fresh: Dark Reader only re-applies on a new load, and some sites
   // read the colour scheme only once. Other tabs of the site follow live
   // (storage.onChanged below).
+  settingsPromise = null;
   await syncLockScript();
   await applyTab(tab.id, url);
   await chrome.tabs.reload(tab.id);
 }
 
-// Fires for local clicks and for changes synced from other devices.
+// Fires for clicks, the options page, and changes synced from other devices.
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== "sync") return;
-  const keys = Object.keys(changes).filter((k) => k.startsWith(PREFIX));
+  const keys = Object.keys(changes).filter(isSettingKey);
   if (!keys.length) return;
+  settingsPromise = null;
   await syncLockScript();
-  const sites = new Set(keys.map((k) => k.slice(PREFIX.length)));
-  for (const tab of await tabsOfSites(sites)) {
-    const site = siteOf(tab.url);
-    if (tab.discarded) {
-      updateIcon(tab.id, site, await isLight(site)); // don't wake hibernated tabs
-      continue;
-    }
-    applyTab(tab.id, tab.url); // reads the current state, not this event's snapshot
-    if (changes[PREFIX + site]?.newValue === true) injectLock(tab.id);
-  }
+  if ("default" in changes) return applyAllTabs();
+  const sites = new Set(keys.map((k) => k.slice(k.indexOf(":") + 1)));
+  const tabs = (await chrome.tabs.query({})).filter((t) => sites.has(siteOf(t.url || "")));
+  await applyTabs(tabs);
 });
 
 // ---- Navigation
@@ -243,9 +261,9 @@ chrome.webNavigation.onCommitted.addListener(async (d) => {
     if (await isLight(siteOf(d.url))) injectLock(d.tabId);
     return;
   }
-  // A subframe of a switched-off page: lock Dark Reader there too, even when the
-  // frame comes from another site (the registered script only matches by the
-  // frame's own URL).
+  // A subframe of a light page: lock Dark Reader there too, even when the frame
+  // comes from another site (the registered script only matches by the frame's
+  // own URL).
   try {
     const tab = await chrome.tabs.get(d.tabId);
     if (await isLight(siteOf(tab.url || ""))) injectLock(d.tabId, [d.frameId]);
@@ -276,8 +294,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabSite.delete(tabId);
 });
 
-// E.g. "Cancel" on the debugging infobar, or DevTools taking over: the override is
-// gone until the next navigation. Say so on the icon.
+// E.g. "Cancel" on Chrome's debugging infobar, or DevTools taking over: the
+// override is gone until the next navigation. Say so on the icon.
 chrome.debugger.onDetach.addListener(async ({ tabId }, reason) => {
   if (tabId == null || reason === "target_closed") return;
   try {
@@ -287,37 +305,33 @@ chrome.debugger.onDetach.addListener(async ({ tabId }, reason) => {
   } catch {}
 });
 
-// ---- Install / startup
+// ---- Bulk application: setting changes, install, startup
 
-async function applyAllTabs({ inject }) {
-  const sites = await lightSites();
-  for (const tab of await chrome.tabs.query({})) {
+async function applyTabs(tabs) {
+  for (const tab of tabs) {
     const site = siteOf(tab.url || "");
-    const light = sites.has(site);
+    const light = await isLight(site);
     if (tab.discarded) {
       // Hibernated tab: don't wake it or attach to it; it's handled when it loads.
       updateIcon(tab.id, site, light);
       continue;
     }
-    applyTab(tab.id, tab.url, { light });
-    if (inject && light) injectLock(tab.id);
+    applyTab(tab.id, tab.url);
+    if (light) injectLock(tab.id);
   }
+}
+
+async function applyAllTabs() {
+  await applyTabs(await chrome.tabs.query({}));
 }
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== "install" && reason !== "update") return; // browser update: onStartup handles it
-  // Clean up after v1 (own invert filter): old keys and registered scripts.
-  const all = await chrome.storage.sync.get(null);
-  const old = Object.keys(all).filter((k) => k.startsWith("dark:"));
-  if (old.length) await chrome.storage.sync.remove(old);
-  const stale = (await chrome.scripting.getRegisteredContentScripts()).filter((s) => s.id !== LOCK_ID);
-  if (stale.length) await chrome.scripting.unregisterContentScripts({ ids: stale.map((s) => s.id) });
-
   await syncLockScript();
-  await applyAllTabs({ inject: true });
+  await applyAllTabs();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   await syncLockScript();
-  await applyAllTabs({ inject: true });
+  await applyAllTabs();
 });

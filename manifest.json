@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Per-Site Dark Mode Switch",
-  "version": "2.1.0",
-  "description": "Turns dark mode off per site: shows the site's light theme and pauses Force Dark Mode and Dark Reader there.",
+  "version": "2.2.0",
+  "description": "Sets dark mode per site, with dark or light as the default. Controls Vivaldi's dark preference, Force Dark Mode and Dark Reader.",
   "permissions": [
     "storage",
     "scripting",
@@ -16,7 +16,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Dark mode: on (click to turn off for this site)",
+    "default_title": "Dark mode switch",
     "default_icon": {
       "16": "icons/moon-16.png",
       "32": "icons/moon-32.png",
@@ -37,6 +37,10 @@
       },
       "description": "Toggle dark mode for the current site"
     }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtVPuROubYpDincBEInFI8oJR00wLT09T4k2Ck5Z3disNlmkMy/eN8YZywsWHZnG6Rs3SOJtTwIq+Oan7sjVxd+IqB2b8ufCAShFHK+03wGIQxc1q+v2PHtMUBa7ohANVSguERO95eJ8NMlvOWl8zZNKOQUo1PFsoc91s5WZqmTUvSvZ1deEvl7yi5l6gPISw+NyZwoEmIa1WeWli5dJjxEhgmj7qfsRdrMtAc+JwatkGq+1dV8gUfYd3fBwxnYSV/s32r10O2wGX5hfljZ1EcfyLqHJqSzX11IirN9s7NDMZzXLEChquN5+DOC+cZx7zZPxXNXfJnFkJiMjoXTNv7wIDAQAB"
 }
